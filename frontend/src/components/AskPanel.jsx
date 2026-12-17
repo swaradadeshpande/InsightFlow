@@ -15,14 +15,12 @@ export default function AskPanel({ datasetId }) {
       .catch(() => setStatus({ configured: false }));
   }, []);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
-    const text = question.trim();
-    if (text.length < 3 || busy) return;
-
-    const id = Date.now();
-    setExchanges((list) => [{ id, question: text, pending: true }, ...list]);
-    setQuestion("");
+  // Ask a question. If `retryId` is given, the existing card is re-used instead of adding a new one.
+  async function submitQuestion(text, retryId) {
+    if (busy) return;
+    const id = retryId ?? Date.now();
+    const pendingCard = { id, question: text, pending: true };
+    setExchanges((list) => (retryId ? list.map((e) => (e.id === id ? pendingCard : e)) : [pendingCard, ...list]));
     setBusy(true);
     try {
       const result = await api.askDataset(datasetId, text);
@@ -32,6 +30,14 @@ export default function AskPanel({ datasetId }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    const text = question.trim();
+    if (text.length < 3 || busy) return;
+    setQuestion("");
+    submitQuestion(text);
   }
 
   if (status === null) return null;
@@ -76,7 +82,7 @@ export default function AskPanel({ datasetId }) {
 
       <div className="mt-4 flex flex-col gap-4">
         {exchanges.map((exchange) => (
-          <AnswerCard key={exchange.id} exchange={exchange} />
+          <AnswerCard key={exchange.id} exchange={exchange} busy={busy} onRetry={() => submitQuestion(exchange.question, exchange.id)} />
         ))}
       </div>
     </section>

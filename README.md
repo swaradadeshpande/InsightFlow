@@ -99,8 +99,8 @@ Answers are labelled in the UI: "Based on a query that ran", "No calculation was
 
 ## Known limitations
 
-- **The AI providers (Anthropic and Gemini) were not tested against the live services during development**, only against
-  fake HTTP servers written from their public API docs. Your first real question is the first real test.
+- **Provider testing status:** Gemini has been used successfully with a real key (one user test, with `gemini-3.5-flash-lite`). The Anthropic client has only been tested against a fake HTTP server written from the public API docs, not the live service.
+- **Providers sometimes say "too busy" (HTTP 429/5xx).** The backend waits and retries up to 3 times in total before showing an error. If it still fails, use the "Ask again" button or wait a minute.
 - **The AI can be wrong.** It can write a query that runs fine but answers a different question. It is told to use only
   numbers from results, but nothing yet checks its wording against the data. "Verify mode" (Phase 4) is meant to help.
 - **Query results (up to 20 rows) and 5 sample rows are sent to the AI provider.** Don't upload data you are not allowed to

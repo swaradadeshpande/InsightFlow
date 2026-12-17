@@ -10,7 +10,7 @@ function Badge({ tone, children }) {
 
 // One question and everything we know about its answer.
 // `exchange` is { question, pending?, error?, result? }
-export default function AnswerCard({ exchange }) {
+export default function AnswerCard({ exchange, busy, onRetry }) {
   const { question, pending, error, result } = exchange;
 
   return (
@@ -23,9 +23,14 @@ export default function AnswerCard({ exchange }) {
         {pending && <p className="text-muted">Working on it. Writing and running queries can take 10 to 30 seconds.</p>}
 
         {error && (
-          <p role="alert" className="rounded-md bg-danger-tint px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
+          <div className="flex flex-col items-start gap-3">
+            <p role="alert" className="rounded-md bg-danger-tint px-3 py-2 text-sm text-danger">
+              {error}
+            </p>
+            <button type="button" onClick={onRetry} disabled={busy} className="btn-quiet">
+              Ask again
+            </button>
+          </div>
         )}
 
         {result && (
