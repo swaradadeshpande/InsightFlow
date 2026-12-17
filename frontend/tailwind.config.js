@@ -10,6 +10,7 @@ export default {
         line: "#D6DDE4", // borders and dividers
         brand: { DEFAULT: "#0E6F68", dark: "#0A524D", tint: "#DCEFEC" },
         danger: { DEFAULT: "#B42318", tint: "#FDECEA" },
+        warn: { DEFAULT: "#8A4B00", tint: "#FDF1DC" },
       },
       fontFamily: {
         display: ['"Bricolage Grotesque"', "system-ui", "sans-serif"],

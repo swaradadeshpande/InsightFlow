@@ -75,6 +75,8 @@ export const api = {
   listDatasets: () => request("/datasets"),
   getDataset: (id) => request(`/datasets/${id}`),
   previewDataset: (id, limit = 50) => request(`/datasets/${id}/preview?limit=${limit}`),
+  assistantStatus: () => request("/assistant/status"),
+  askDataset: (id, question) => request(`/datasets/${id}/ask`, { method: "POST", json: { question } }),
   deleteDataset: (id) => request(`/datasets/${id}`, { method: "DELETE" }),
   uploadDataset: (file) => {
     const formData = new FormData();

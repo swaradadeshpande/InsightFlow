@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api/client.js";
+import AskPanel from "../components/AskPanel.jsx";
 import DataTable from "../components/DataTable.jsx";
 import ProfileSummary from "../components/ProfileSummary.jsx";
 
@@ -62,6 +63,8 @@ export default function DatasetPreviewPage() {
         <Stat label="Sample rows kept" value={profile.sample_rows.length} />
       </div>
 
+      <AskPanel datasetId={id} />
+
       <section>
         <h2 className="mb-3 text-xl font-bold">Columns</h2>
         <ProfileSummary profile={profile} />
@@ -76,7 +79,7 @@ export default function DatasetPreviewPage() {
       </section>
 
       <p className="rounded-md border border-line bg-white px-4 py-3 text-sm text-muted">
-        Not built yet: asking questions, charts and insights are coming in the next phases.
+        Not built yet: charts, saved chat history, live progress updates, and remembering earlier questions. These come in the next phases.
       </p>
     </div>
   );

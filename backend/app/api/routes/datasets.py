@@ -5,13 +5,18 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_llm
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.dataset import Dataset
 from app.models.user import User
+from app.schemas.ask import AskIn, AskOut, StepOut
 from app.schemas.dataset import DatasetDetail, DatasetOut, PreviewOut
+from app.services.agent import run_agent
 from app.services.file_storage import UploadError, save_upload
+from app.services.llm_client import LLMClient, LLMError
+from app.services.query_engine import QueryEngine, QueryError
+from app.services.schema_context import build_schema_context
 from app.services.profiling import ProfilingError, profile_csv, to_py
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
@@ -120,3 +125,53 @@ def delete_dataset(
     db.delete(dataset)
     db.commit()
     path.unlink(missing_ok=True)
+
+
+@router.post("/{dataset_id}/ask", response_model=AskOut)
+def ask_dataset(
+    dataset_id: int,
+    payload: AskIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    llm: LLMClient = Depends(get_llm),
+):
+    """Answer a question about one dataset. Each question stands alone (no chat memory yet)."""
+    dataset = _get_owned_dataset(db, user, dataset_id)
+    path = _stored_path(dataset)
+    if not path.exists():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "The stored file is missing from disk.")
+
+    try:
+        with QueryEngine(
+            path,
+            max_rows=settings.query_max_rows,
+            timeout_seconds=settings.query_timeout_seconds,
+            memory_limit=settings.query_memory_limit,
+        ) as engine:
+            context = build_schema_context(engine)
+            result = run_agent(
+                payload.question.strip(),
+                engine,
+                context,
+                llm,
+                max_retries=settings.agent_max_retries,
+                max_steps=settings.agent_max_steps,
+                llm_result_rows=settings.llm_result_rows,
+            )
+    except QueryError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc))
+    except LLMError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc))
+
+    return AskOut(
+        question=payload.question.strip(),
+        status=result.status,
+        answer=result.answer,
+        grounded=result.grounded,
+        sql=result.sql,
+        columns=result.columns,
+        rows=result.rows,
+        truncated=result.truncated,
+        steps=[StepOut(type=s.type, detail=s.detail, sql=s.sql) for s in result.steps],
+        failures=result.failures,
+    )

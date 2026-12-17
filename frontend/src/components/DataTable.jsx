@@ -1,9 +1,9 @@
 // A plain scrollable table. Used for both the data preview and the column profile.
-export default function DataTable({ columns, rows }) {
+export default function DataTable({ columns, rows, className = "" }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-white">
+    <div className={"overflow-auto rounded-lg border border-line bg-white " + className}>
       <table className="min-w-full text-left text-sm">
-        <thead className="bg-mist text-ink">
+        <thead className="sticky top-0 bg-mist text-ink">
           <tr>
             {columns.map((name) => (
               <th key={name} className="whitespace-nowrap border-b border-line px-3 py-2 font-semibold">

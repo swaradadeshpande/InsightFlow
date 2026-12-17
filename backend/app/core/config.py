@@ -25,6 +25,21 @@ class Settings(BaseSettings):
     upload_dir: str = "storage/uploads"
     cors_origins: str = "http://localhost:5173"
 
+    # --- AI assistant (Phase 2). Empty means "not configured": the rest of the app
+    # still works, and asking a question returns a clear "not configured" message.
+    llm_provider: str = ""  # "anthropic" or "gemini"
+    llm_api_key: str = ""
+    llm_model: str = ""  # no default on purpose: model names change often
+    llm_timeout_seconds: int = 60
+
+    # --- Agent and query limits
+    agent_max_retries: int = 3  # failed attempts the agent may recover from
+    agent_max_steps: int = 8  # hard cap on AI calls per question (also caps cost)
+    llm_result_rows: int = 20  # max rows of a query result shown to the AI
+    query_timeout_seconds: int = 15
+    query_max_rows: int = 500  # max rows returned to the browser per query
+    query_memory_limit: str = "512MB"
+
     @field_validator("secret_key")
     @classmethod
     def secret_key_must_be_long(cls, value: str) -> str:

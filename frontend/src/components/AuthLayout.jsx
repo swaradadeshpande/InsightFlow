@@ -67,7 +67,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
           </h2>
           <SpreadsheetIllustration />
         </div>
-        <p className="text-sm text-muted">Work in progress: upload and profiling work today.</p>
+        <p className="text-sm text-muted">Work in progress: upload, profiling and AI questions work today. Charts are next.</p>
       </section>
 
       <section className="flex items-center justify-center px-6 py-12">

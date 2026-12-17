@@ -55,8 +55,8 @@ export default function UploadPage() {
       <section>
         <h1 className="text-2xl font-bold">Your data</h1>
         <p className="mb-4 mt-1 max-w-prose text-muted">
-          Upload a CSV or Excel file to see what's inside it. At this stage InsightFlow reads and describes your
-          file; asking questions and drawing charts come in the next phases.
+          Upload a CSV or Excel file, then open it to see what's inside and ask questions about it. Charts come in
+          the next phase.
         </p>
 
         <div
