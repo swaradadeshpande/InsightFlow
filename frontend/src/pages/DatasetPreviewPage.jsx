@@ -63,7 +63,7 @@ export default function DatasetPreviewPage() {
         <Stat label="Sample rows kept" value={profile.sample_rows.length} />
       </div>
 
-      <AskPanel datasetId={id} />
+      <AskPanel key={id} datasetId={id} />
 
       <section>
         <h2 className="mb-3 text-xl font-bold">Columns</h2>
@@ -79,7 +79,7 @@ export default function DatasetPreviewPage() {
       </section>
 
       <p className="rounded-md border border-line bg-white px-4 py-3 text-sm text-muted">
-        Not built yet: charts, saved chat history, live progress updates, and remembering earlier questions. These come in the next phases.
+        Not built yet: a data health check, a verify mode for answers, suggested starter questions, and saving a chat as a report.
       </p>
     </div>
   );

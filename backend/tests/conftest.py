@@ -16,8 +16,11 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
 from app.core.config import settings  # noqa: E402
+from app.core import database  # noqa: E402
 from app.core.database import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
+from app.services.jobs import InlineJobRunner, get_job_runner  # noqa: E402
+from app.services.progress import progress_broker  # noqa: E402
 
 
 @pytest.fixture()
@@ -38,6 +41,11 @@ def client(tmp_path, monkeypatch):
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    # Background jobs open their own sessions: point them at the test database, and run
+    # jobs inline so a test can check the finished result right after asking.
+    monkeypatch.setattr(database, "SessionLocal", TestingSession)
+    app.dependency_overrides[get_job_runner] = lambda: InlineJobRunner()
+    progress_broker.clear()
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

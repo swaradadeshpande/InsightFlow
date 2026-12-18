@@ -1,4 +1,6 @@
 """Shared FastAPI dependencies."""
+from pathlib import Path
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
@@ -6,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import decode_access_token
+from app.models.dataset import Dataset
 from app.models.user import User
 from app.services.llm_client import LLMClient, LLMNotConfigured, build_llm_client
 
@@ -38,3 +41,18 @@ def get_llm() -> LLMClient:
         return build_llm_client(settings)
     except LLMNotConfigured as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc))
+
+
+def get_owned_dataset(db: Session, user: User, dataset_id: int) -> Dataset:
+    """Load a dataset, but only if it belongs to this user.
+
+    Someone else's dataset returns 404 (not 403) so ids can't be probed.
+    """
+    dataset = db.get(Dataset, dataset_id)
+    if dataset is None or dataset.owner_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dataset not found.")
+    return dataset
+
+
+def stored_path(dataset: Dataset) -> Path:
+    return settings.upload_path / dataset.stored_filename

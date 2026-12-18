@@ -55,8 +55,7 @@ export default function UploadPage() {
       <section>
         <h1 className="text-2xl font-bold">Your data</h1>
         <p className="mb-4 mt-1 max-w-prose text-muted">
-          Upload a CSV or Excel file, then open it to see what's inside and ask questions about it. Charts come in
-          the next phase.
+          Upload a CSV or Excel file, then open it to see what's inside, ask questions about it, and ask for charts.
         </p>
 
         <div

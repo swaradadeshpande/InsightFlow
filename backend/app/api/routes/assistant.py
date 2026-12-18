@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.models.user import User
-from app.schemas.ask import AssistantStatus
+from app.schemas.chat import AssistantStatus
 from app.services.llm_client import llm_is_configured
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])

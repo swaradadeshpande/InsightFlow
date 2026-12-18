@@ -30,3 +30,5 @@ class Dataset(Base):
     )
 
     owner = relationship("User", back_populates="datasets")
+    # Deleting a dataset also deletes its chat history
+    exchanges = relationship("ChatExchange", cascade="all, delete-orphan")

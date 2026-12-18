@@ -16,6 +16,7 @@ The AI never touches the database. It only proposes SQL text; our code validates
 import json
 import re
 from dataclasses import dataclass, field
+from typing import Callable
 
 from app.services.llm_client import LLMClient
 from app.services.query_engine import QueryEngine, QueryError, QueryResult
@@ -36,6 +37,16 @@ SQL rules:
 - Use ILIKE for case-insensitive text matching. Check real spellings and values in the summaries/sample rows before filtering on text.
 - Use LIMIT when you only need top results. Avoid SELECT * on big tables unless asked.
 - Avoid dividing by zero (use NULLIF).
+
+Follow-ups:
+- If earlier questions from this chat are shown, they are only there so follow-ups like "and for Pune?" make sense. Always write fresh SQL for the NEW question.
+
+Charts:
+- When your answer compares groups, shows a trend over time, or shows how two numbers relate, and your most recent query returned between 2 and 30 rows, add a "chart" to your answer reply:
+  {"action": "answer", "answer": "...", "chart": {"type": "bar", "x": "<column>", "y": "<numeric column>", "color": "<optional column>", "title": "<short title>"}}
+- "type" is one of: "bar" (compare categories), "line" (change over time, date column in x), "scatter" (two numeric columns), "pie" (parts of a whole, at most 6 slices).
+- x, y and color must be column names from your MOST RECENT query result, spelled exactly as returned. y must be numeric.
+- If the person asks for a chart, plot or graph, include a chart whenever the result allows it. Do not add a chart for a single number or a long list.
 
 Answer rules:
 - Use only numbers that appear in query results you were shown. Never guess or invent a figure.
@@ -58,6 +69,18 @@ class Step:
 
 
 @dataclass
+class HistoryItem:
+    """An earlier question in this chat (only text; never any data rows)."""
+
+    question: str
+    sql: str | None
+    answer: str
+
+
+ProgressCallback = Callable[[str, str], None]
+
+
+@dataclass
 class AgentResult:
     status: str  # "answered" | "failed"
     answer: str
@@ -68,6 +91,7 @@ class AgentResult:
     truncated: bool = False
     steps: list[Step] = field(default_factory=list)
     failures: int = 0
+    chart_request: dict | None = None  # what the AI asked to draw (validated later by charts.py)
 
 
 # ---------------------------------------------------------------------------
@@ -98,6 +122,8 @@ def parse_action(raw: str) -> dict:
     elif action == "answer":
         if not isinstance(data.get("answer"), str) or not data["answer"].strip():
             raise AgentFormatError('"answer" needs a non-empty "answer" string.')
+        if not isinstance(data.get("chart"), dict):
+            data["chart"] = None  # a malformed chart request is ignored, the answer still counts
     else:
         raise AgentFormatError('"action" must be "run_sql" or "answer".')
     return data
@@ -136,6 +162,22 @@ def _is_suspicious(result: QueryResult) -> str | None:
     return None
 
 
+def _clip(text: str | None, limit: int) -> str:
+    return " ".join((text or "").split())[:limit]
+
+
+def format_history(history: list[HistoryItem]) -> str:
+    if not history:
+        return ""
+    lines = ["EARLIER IN THIS CHAT (context only, oldest first; write fresh SQL for the new question):"]
+    for item in history:
+        lines.append(f"Q: {_clip(item.question, 300)}")
+        if item.sql:
+            lines.append(f"SQL used: {_clip(item.sql, 600)}")
+        lines.append(f"A: {_clip(item.answer, 400)}")
+    return "\n".join(lines) + "\n\n"
+
+
 # ---------------------------------------------------------------------------
 # The loop
 # ---------------------------------------------------------------------------
@@ -148,10 +190,17 @@ def run_agent(
     max_retries: int = 3,
     max_steps: int = 8,
     llm_result_rows: int = 20,
+    history: list[HistoryItem] | None = None,
+    progress: ProgressCallback | None = None,
 ) -> AgentResult:
+    def emit(stage: str, message: str) -> None:
+        if progress is not None:
+            progress(stage, message)
+
     messages: list[dict[str, str]] = [
-        {"role": "user", "content": f"{schema_context}\n\nQUESTION: {question}"}
+        {"role": "user", "content": f"{schema_context}\n\n{format_history(history or [])}QUESTION: {question}"}
     ]
+    phase = "write"  # what the next AI call is for: write the first query / fix a failure / review a result
     steps: list[Step] = []
     failures = 0
     suspicion_retries = 0
@@ -160,6 +209,12 @@ def run_agent(
     gave_up = False
 
     for _ in range(max_steps):
+        if phase == "write":
+            emit("writing_query", "Writing a query…")
+        elif phase == "fix":
+            emit("fixing_query", "That didn't work. Asking the AI to fix it…")
+        else:
+            emit("reviewing", "Reading the result…")
         raw = llm.complete(SYSTEM_PROMPT, messages)
         messages.append({"role": "assistant", "content": raw})
 
@@ -169,6 +224,7 @@ def run_agent(
         except AgentFormatError as exc:
             failures, last_error = failures + 1, f"The AI's reply was malformed: {exc}"
             steps.append(Step("retry", last_error))
+            phase = "fix"
             if failures > max_retries:
                 gave_up = True
                 break
@@ -193,15 +249,18 @@ def run_agent(
                 truncated=result.truncated if result else False,
                 steps=steps,
                 failures=failures,
+                chart_request=action.get("chart") if last_ok else None,
             )
 
         # 3) validate and run SQL
         try:
             sql = validate_sql(action["sql"])
+            emit("running_query", "Running the query on your data…")
             result = engine.run(sql)
         except (SQLValidationError, QueryError) as exc:
             failures, last_error = failures + 1, str(exc)
             steps.append(Step("retry", f"Query failed: {exc}", sql=action["sql"].strip()))
+            phase = "fix"
             if failures > max_retries:
                 gave_up = True
                 break
@@ -212,7 +271,9 @@ def run_agent(
             continue
 
         steps.append(Step("query", f"Ran a query: {len(result.rows)} row(s) returned.", sql=sql))
+        emit("query_done", f"The query returned {len(result.rows)} row(s).")
         last_ok = (sql, result)
+        phase = "review"
 
         # 4) a result that looks wrong gets ONE second chance
         why = _is_suspicious(result)

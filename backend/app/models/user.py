@@ -17,3 +17,4 @@ class User(Base):
     )
 
     datasets = relationship("Dataset", back_populates="owner", cascade="all, delete-orphan")
+    exchanges = relationship("ChatExchange", cascade="all, delete-orphan")

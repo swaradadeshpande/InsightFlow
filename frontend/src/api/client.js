@@ -76,7 +76,11 @@ export const api = {
   getDataset: (id) => request(`/datasets/${id}`),
   previewDataset: (id, limit = 50) => request(`/datasets/${id}/preview?limit=${limit}`),
   assistantStatus: () => request("/assistant/status"),
+  // Starts a background job and returns straight away with a "running" question
   askDataset: (id, question) => request(`/datasets/${id}/ask`, { method: "POST", json: { question } }),
+  getChat: (datasetId) => request(`/datasets/${datasetId}/chat`),
+  clearChat: (datasetId) => request(`/datasets/${datasetId}/chat`, { method: "DELETE" }),
+  getExchange: (id) => request(`/exchanges/${id}`),
   deleteDataset: (id) => request(`/datasets/${id}`, { method: "DELETE" }),
   uploadDataset: (file) => {
     const formData = new FormData();
@@ -84,3 +88,58 @@ export const api = {
     return request("/datasets", { method: "POST", formData });
   },
 };
+
+// ---------------------------------------------------------------------------------------
+// Live progress (Server-Sent Events).
+// The browser's built-in EventSource can't send our login header, so we read the stream
+// with fetch() and split it into events ourselves.
+// Resolves with the finished question, or null if the stream ended without one.
+export async function streamExchange(id, { onProgress, signal }) {
+  let response;
+  try {
+    response = await fetch(`${BASE}/exchanges/${id}/events`, {
+      headers: { Authorization: `Bearer ${tokenStore.get()}` },
+      signal,
+    });
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+    return null;
+  }
+  if (response.status === 401) onUnauthorized();
+  if (!response.ok || !response.body) return null;
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finished = null;
+
+  const handleBlock = (block) => {
+    let event = "message";
+    const data = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event: ")) event = line.slice(7);
+      else if (line.startsWith("data: ")) data.push(line.slice(6));
+    }
+    if (data.length === 0) return; // a keep-alive comment
+    const payload = JSON.parse(data.join("\n"));
+    if (event === "progress") onProgress?.(payload);
+    else if (event === "done") finished = payload;
+  };
+
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replaceAll("\r\n", "\n");
+      let end;
+      while ((end = buffer.indexOf("\n\n")) !== -1) {
+        handleBlock(buffer.slice(0, end));
+        buffer = buffer.slice(end + 2);
+      }
+    }
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+    return finished; // connection dropped: the caller falls back to polling
+  }
+  return finished;
+}

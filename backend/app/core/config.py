@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     query_max_rows: int = 500  # max rows returned to the browser per query
     query_memory_limit: str = "512MB"
 
+    # --- Background jobs and chat (Phase 3)
+    job_workers: int = 4  # how many questions can be answered at the same time
+    chat_memory_exchanges: int = 5  # earlier questions the AI is reminded of (for follow-ups)
+    chat_list_limit: int = 20  # how many past questions the chat page loads
+
     @field_validator("secret_key")
     @classmethod
     def secret_key_must_be_long(cls, value: str) -> str:

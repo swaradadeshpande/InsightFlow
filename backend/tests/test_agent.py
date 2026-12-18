@@ -164,3 +164,51 @@ def test_parse_action_rejects_bad_replies(raw):
     from app.services.agent import AgentFormatError
     with pytest.raises(AgentFormatError):
         parse_action(raw)
+
+
+# ---- Phase 3: progress, chart requests, chat memory ---------------------------------------
+from app.services.agent import HistoryItem, format_history  # noqa: E402
+
+
+def test_progress_events_follow_the_work(setup):
+    events = []
+    result, _ = ask(
+        setup,
+        [sql("SELECT nope FROM data"), sql("SELECT sum(sales) FROM data"), answer("done")],
+        progress=lambda stage, message: events.append(stage),
+    )
+    assert events == ["writing_query", "running_query", "fixing_query", "running_query", "query_done", "reviewing"]
+    assert result.status == "answered"
+
+
+def test_chart_request_is_passed_through_when_there_is_a_result(setup):
+    chart = {"type": "bar", "x": "region", "y": "sales"}
+    reply = json.dumps({"action": "answer", "answer": "ok", "chart": chart})
+    result, _ = ask(setup, [sql("SELECT region, sales FROM data LIMIT 3"), reply])
+    assert result.chart_request == chart
+
+
+def test_chart_request_is_dropped_without_any_query_or_when_malformed(setup):
+    chart = {"type": "bar", "x": "region", "y": "sales"}
+    result, _ = ask(setup, [json.dumps({"action": "answer", "answer": "no data used", "chart": chart})])
+    assert result.chart_request is None
+    result, _ = ask(setup, [sql("SELECT 1"), json.dumps({"action": "answer", "answer": "ok", "chart": "bar chart please"})])
+    assert result.status == "answered" and result.chart_request is None
+
+
+def test_earlier_questions_are_shown_to_the_ai_as_text_only(setup):
+    history = [HistoryItem("Total sales?", "SELECT sum(sales) FROM data", "It is 18,546.")]
+    _, llm = ask(setup, [answer("ok")], history=history)
+    first = llm.calls[0][0]["content"]
+    assert "EARLIER IN THIS CHAT" in first and "Total sales?" in first and "SELECT sum(sales)" in first
+    assert first.rstrip().endswith("QUESTION: What is the total?")
+    assert "SECRET_ROW_SIX" not in first  # still no raw rows
+
+
+def test_history_text_is_clipped_and_flattened():
+    text = format_history([HistoryItem("q" * 1000, "SELECT\n1", "line1\nline2 " + "a" * 1000)])
+    assert "\nline2" not in text and len(text) < 1500
+
+
+def test_empty_history_adds_nothing():
+    assert format_history([]) == ""
