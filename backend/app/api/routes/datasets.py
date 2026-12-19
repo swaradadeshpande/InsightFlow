@@ -10,6 +10,7 @@ from app.models.dataset import Dataset
 from app.models.user import User
 from app.schemas.dataset import DatasetDetail, DatasetOut, PreviewOut
 from app.services.file_storage import UploadError, save_upload
+from app.services.health import compute_health_safely
 from app.services.profiling import ProfilingError, profile_csv, to_py
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
@@ -47,6 +48,7 @@ def upload_dataset(
         row_count=profile["row_count"],
         column_count=profile["column_count"],
         profile=profile,
+        health=compute_health_safely(path),
     )
     db.add(dataset)
     try:

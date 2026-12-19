@@ -1,5 +1,6 @@
 import Chart from "./Chart.jsx";
 import DataTable from "./DataTable.jsx";
+import VerificationPanel from "./VerificationPanel.jsx";
 
 function Badge({ tone, children }) {
   const tones = { good: "bg-brand-tint text-brand-dark", warn: "bg-warn-tint text-warn" };
@@ -25,8 +26,10 @@ function Progress({ events }) {
 }
 
 // `exchange` is one question from the API (+ `progress`, which only lives in the browser)
-export default function AnswerCard({ exchange, busy, onRetry }) {
+export default function AnswerCard({ exchange, busy, onRetry, onVerify }) {
   const running = exchange.status === "running";
+  const verifying = exchange.verification?.status === "running";
+  const canVerify = exchange.status === "answered" && exchange.grounded && Boolean(exchange.sql);
   const hasTable = exchange.columns.length > 0;
 
   return (
@@ -79,6 +82,19 @@ export default function AnswerCard({ exchange, busy, onRetry }) {
                 {exchange.rows.length > 0 && <DataTable columns={exchange.columns} rows={exchange.rows} className="max-h-80" />}
               </div>
             )}
+
+            {canVerify && !verifying && (
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" onClick={onVerify} disabled={busy} className="btn-quiet">
+                  {exchange.verification ? "Verify again" : "Verify this answer"}
+                </button>
+                {!exchange.verification && (
+                  <span className="text-sm text-muted">Works the answer out a second way and compares the two results.</span>
+                )}
+              </div>
+            )}
+            {verifying && <Progress events={exchange.progress || []} />}
+            {exchange.verification && !verifying && <VerificationPanel verification={exchange.verification} />}
 
             {exchange.steps.length > 0 && (
               <details className="text-sm">

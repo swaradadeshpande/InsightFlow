@@ -32,6 +32,9 @@ class ExchangeOut(BaseModel):
     truncated: bool
     chart: dict[str, Any] | None  # {"type", "spec" (Vega-Lite), "note"}
     steps: list[StepOut]
+    # Result of "Verify this answer" (None until requested). Its "status" is
+    # running | match | differs | inconclusive | failed
+    verification: dict[str, Any] | None = None
     failures: int
     error: str | None  # provider/system problem, as opposed to "the AI couldn't answer"
     created_at: datetime
@@ -42,3 +45,9 @@ class AssistantStatus(BaseModel):
     configured: bool
     provider: str | None = None
     model: str | None = None
+
+
+class StarterQuestions(BaseModel):
+    source: str  # "ai" | "basic"
+    questions: list[str]
+    notice: str | None = None  # e.g. "The AI wasn't available, so these are basic suggestions."

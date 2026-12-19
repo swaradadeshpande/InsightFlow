@@ -29,6 +29,10 @@ class ChatExchange(Base):
     # {"type": "bar", "spec": <Vega-Lite spec>, "note": str | None}, or None
     chart: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     steps: Mapped[list] = mapped_column(JSON, default=list)
+    # "Verify" results: the answer re-computed a second way and compared. None until requested.
+    verification: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # Copy of verification["status"] kept in its own column so "which checks are still running?" is a simple query
+    verification_status: Mapped[str | None] = mapped_column(String(12), nullable=True)
     failures: Mapped[int] = mapped_column(Integer, default=0)
     # Problems that aren't "the AI couldn't answer": provider down, bad key, crashes
     error: Mapped[str | None] = mapped_column(Text, nullable=True)

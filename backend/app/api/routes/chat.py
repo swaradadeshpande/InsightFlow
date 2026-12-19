@@ -21,6 +21,7 @@ from app.services.jobs import JobRunner, get_job_runner
 from app.services.llm_client import LLMClient
 from app.services.progress import progress_broker
 from app.services.question_job import run_question_job
+from app.services.verify_job import run_verification_job
 
 router = APIRouter(tags=["chat"])
 
@@ -28,6 +29,10 @@ router = APIRouter(tags=["chat"])
 _STALE_AFTER = timedelta(minutes=5)
 _STREAM_MAX_SECONDS = 300
 _POLL_SECONDS = 0.25
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _aware(moment: datetime) -> datetime:
@@ -76,6 +81,36 @@ def ask_dataset(
     snapshot = ExchangeOut.model_validate(exchange)  # taken BEFORE the job can change anything
     progress_broker.start(exchange.id)
     runner.submit(run_question_job, exchange.id, llm)
+    return snapshot
+
+
+@router.post("/exchanges/{exchange_id}/verify", response_model=ExchangeOut, status_code=status.HTTP_202_ACCEPTED)
+def verify_exchange(
+    exchange_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    llm: LLMClient = Depends(get_llm),
+    runner: JobRunner = Depends(get_job_runner),
+):
+    """Start "Verify this answer": work it out a second way and compare. Runs in the background; follow it
+    at /api/exchanges/{id}/events like a question."""
+    exchange = _get_owned_exchange(db, user, exchange_id)
+    if exchange.status != "answered" or not exchange.grounded or not exchange.sql or not exchange.columns:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "There is nothing to verify: this answer isn't based on a query result.")
+
+    current = exchange.verification or {}
+    if exchange.verification_status == "running":
+        started = current.get("started_at")
+        if started and _now() - datetime.fromisoformat(started) < _STALE_AFTER:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This answer is already being checked.")
+
+    exchange.verification = {"status": "running", "started_at": _now().isoformat()}
+    exchange.verification_status = "running"
+    db.commit()
+    db.refresh(exchange)
+    snapshot = ExchangeOut.model_validate(exchange)
+    progress_broker.start(exchange.id)
+    runner.submit(run_verification_job, exchange.id, llm)
     return snapshot
 
 

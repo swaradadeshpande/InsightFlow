@@ -56,3 +56,11 @@ def get_owned_dataset(db: Session, user: User, dataset_id: int) -> Dataset:
 
 def stored_path(dataset: Dataset) -> Path:
     return settings.upload_path / dataset.stored_filename
+
+
+def get_llm_or_none() -> LLMClient | None:
+    """Like get_llm, but returns None instead of failing when the AI isn't set up (for optional AI features)."""
+    try:
+        return build_llm_client(settings)
+    except LLMNotConfigured:
+        return None

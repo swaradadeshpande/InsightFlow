@@ -25,6 +25,11 @@ class Dataset(Base):
     # Column names, types, null counts, stats and sample rows (see services/profiling.py)
     profile: Mapped[dict] = mapped_column(JSON)
 
+    # Automatic data health report (see services/health.py). None until first computed.
+    health: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # Suggested questions: {"source": "ai" | "basic", "questions": [...], ...}. None until first requested.
+    starter_questions: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     chat_memory_exchanges: int = 5  # earlier questions the AI is reminded of (for follow-ups)
     chat_list_limit: int = 20  # how many past questions the chat page loads
 
+    # --- Data health, verify mode, starter questions (Phase 4)
+    health_timeout_seconds: int = 30  # per health-check query (they scan the whole table)
+    starter_question_count: int = 6
+
     @field_validator("secret_key")
     @classmethod
     def secret_key_must_be_long(cls, value: str) -> str:

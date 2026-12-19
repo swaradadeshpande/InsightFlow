@@ -6,6 +6,8 @@ const POLL_EVERY_MS = 2000;
 const POLL_MAX_TRIES = 150; // about 5 minutes
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// A question is still being answered, or an answer is still being double-checked
+const isWorking = (e) => e.status === "running" || e.verification?.status === "running";
 
 export default function AskPanel({ datasetId }) {
   const [status, setStatus] = useState(null); // { configured, provider, model }
@@ -13,9 +15,12 @@ export default function AskPanel({ datasetId }) {
   const [exchanges, setExchanges] = useState([]); // newest first
   const [loadingChat, setLoadingChat] = useState(true);
   const [askError, setAskError] = useState("");
+  const [starters, setStarters] = useState(null); // { source, questions, notice }
+  const [startersBusy, setStartersBusy] = useState(false);
+  const [showIdeas, setShowIdeas] = useState(false);
   const aborter = useRef(new AbortController());
 
-  const busy = exchanges.some((e) => e.status === "running");
+  const busy = exchanges.some(isWorking);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -32,7 +37,7 @@ export default function AskPanel({ datasetId }) {
     for (let i = 0; i < POLL_MAX_TRIES && !signal.aborted; i++) {
       try {
         const latest = await api.getExchange(id);
-        if (latest.status !== "running") return latest;
+        if (!isWorking(latest)) return latest;
       } catch (err) {
         if (err.status === 404) return null; // chat was cleared
       }
@@ -51,7 +56,7 @@ export default function AskPanel({ datasetId }) {
           onProgress: (event) =>
             setExchanges((list) => list.map((e) => (e.id === id ? { ...e, progress: [...(e.progress || []), event] } : e))),
         });
-        if (!finished || finished.status === "running") finished = await pollUntilFinished(id, signal);
+        if (!finished || isWorking(finished)) finished = await pollUntilFinished(id, signal);
         if (signal.aborted) return;
         if (finished) patch(id, finished);
         else patch(id, { status: "failed", error: "Lost track of this question. Reload the page to see if it finished." });
@@ -71,11 +76,40 @@ export default function AskPanel({ datasetId }) {
       .then((saved) => {
         const newestFirst = saved.reverse().map((e) => ({ ...e, progress: [] }));
         setExchanges(newestFirst);
-        newestFirst.filter((e) => e.status === "running").forEach((e) => follow(e.id)); // page was reloaded mid-question
+        newestFirst.filter(isWorking).forEach((e) => follow(e.id)); // page was reloaded mid-question or mid-check
       })
       .catch(() => {})
       .finally(() => setLoadingChat(false));
   }, [datasetId, follow]);
+
+  // Load question ideas (the first time can take a few seconds while the AI thinks of some)
+  useEffect(() => {
+    setStarters(null);
+    api.getStarters(datasetId).then(setStarters).catch(() => {});
+  }, [datasetId]);
+
+  async function newIdeas() {
+    setStartersBusy(true);
+    try {
+      setStarters(await api.refreshStarters(datasetId));
+    } catch (err) {
+      setAskError(err.message);
+    } finally {
+      setStartersBusy(false);
+    }
+  }
+
+  async function verify(id) {
+    if (busy) return;
+    setAskError("");
+    try {
+      const started = await api.verifyExchange(id);
+      patch(id, { ...started, progress: [] });
+      follow(id);
+    } catch (err) {
+      setAskError(err.message);
+    }
+  }
 
   async function submit(text) {
     if (busy) return;
@@ -145,7 +179,7 @@ export default function AskPanel({ datasetId }) {
           id="question"
           className="field"
           maxLength={500}
-          placeholder="For example: show revenue by category as a bar chart"
+          placeholder="Ask anything about your data, or pick an idea below"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
         />
@@ -160,10 +194,44 @@ export default function AskPanel({ datasetId }) {
         </p>
       )}
 
+      {(exchanges.length === 0 || showIdeas) && !loadingChat && (
+        <div className="mt-3">
+          {starters === null ? (
+            <p className="text-sm text-muted">Thinking of questions to ask about your data…</p>
+          ) : (
+            <>
+              <p className="mb-2 text-sm text-muted">
+                Not sure what to ask?{" "}
+                {starters.source === "ai"
+                  ? "Ideas suggested by the AI. A few may not work perfectly."
+                  : "Basic ideas based on your columns (no AI involved)."}{" "}
+                {starters.notice}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {starters.questions.map((idea) => (
+                  <button key={idea} type="button" disabled={busy} onClick={() => submit(idea)}
+                    className="rounded-full border border-line bg-white px-3 py-1.5 text-left text-sm hover:bg-brand-tint disabled:opacity-50">
+                    {idea}
+                  </button>
+                ))}
+                <button type="button" disabled={busy || startersBusy} onClick={newIdeas} className="px-2 py-1.5 text-sm text-brand underline disabled:opacity-50">
+                  {startersBusy ? "Thinking…" : "New ideas"}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {exchanges.length > 0 && (
+        <button type="button" onClick={() => setShowIdeas((v) => !v)} className="mt-3 text-sm text-brand underline">
+          {showIdeas ? "Hide question ideas" : "Show question ideas"}
+        </button>
+      )}
+
       <div className="mt-4 flex flex-col gap-4">
         {loadingChat && exchanges.length === 0 && <p className="text-muted">Loading your chat…</p>}
         {exchanges.map((exchange) => (
-          <AnswerCard key={exchange.id} exchange={exchange} busy={busy} onRetry={() => submit(exchange.question)} />
+          <AnswerCard key={exchange.id} exchange={exchange} busy={busy} onRetry={() => submit(exchange.question)} onVerify={() => verify(exchange.id)} />
         ))}
       </div>
     </section>

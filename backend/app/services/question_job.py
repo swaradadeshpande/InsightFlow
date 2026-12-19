@@ -17,6 +17,7 @@ from app.models.chat import ChatExchange
 from app.models.dataset import Dataset
 from app.services.agent import HistoryItem, Step, run_agent
 from app.services.charts import build_chart
+from app.services.health import notes_for_ai
 from app.services.llm_client import LLMClient, LLMError
 from app.services.progress import progress_broker
 from app.services.query_engine import QueryEngine, QueryError
@@ -64,7 +65,7 @@ def run_question_job(exchange_id: int, llm: LLMClient) -> None:
                 timeout_seconds=settings.query_timeout_seconds,
                 memory_limit=settings.query_memory_limit,
             ) as engine:
-                context = build_schema_context(engine)
+                context = build_schema_context(engine, notes_for_ai(dataset.health))
                 history = load_history(db, exchange, settings.chat_memory_exchanges)
                 result = run_agent(
                     exchange.question,
@@ -125,7 +126,15 @@ def mark_orphaned_jobs_failed() -> int:
             exchange.status = "failed"
             exchange.error = "The server restarted while this question was being answered. Please ask again."
             exchange.finished_at = datetime.now(timezone.utc)
+        verifying = db.scalars(select(ChatExchange).where(ChatExchange.verification_status == "running")).all()
+        for exchange in verifying:
+            exchange.verification = {
+                "status": "failed", "sql": None, "columns": [], "rows": [], "truncated": False, "details": [], "attempts": 0,
+                "summary": "The server restarted while this answer was being checked. Please try again.",
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+            }
+            exchange.verification_status = "failed"
         db.commit()
-        return len(stuck)
+        return len(stuck) + len(verifying)
     finally:
         db.close()

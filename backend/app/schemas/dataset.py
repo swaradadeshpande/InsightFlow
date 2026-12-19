@@ -18,6 +18,7 @@ class DatasetOut(BaseModel):
 
 class DatasetDetail(DatasetOut):
     profile: dict[str, Any]
+    health: dict[str, Any] | None = None
 
 
 class PreviewOut(BaseModel):

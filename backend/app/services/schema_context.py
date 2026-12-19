@@ -9,6 +9,7 @@ The AI sees: the table name, row count, every column's name and type, a short su
 column, and the first 5 rows. It never sees the full dataset.
 """
 import json
+import re
 from typing import Any
 
 from app.services.query_engine import QueryEngine, QueryError
@@ -25,6 +26,25 @@ _NUMERIC = {
 }
 
 
+_ID_NAME = re.compile(r"(^|[_ ])id$|^id([_ ]|$)", re.IGNORECASE)  # order_id, "Order ID", id, id_number
+
+
+def looks_like_id(name: str, sql_type: str, distinct: int, nonblank: int, minimum: Any, maximum: Any) -> bool:
+    """True for identifier columns (totals, averages and outliers of an ID mean nothing).
+
+    Either the name says so, or it is an integer column running 1, 2, 3... with no gaps.
+    A merely unique integer column (like a sales amount in a small table) is NOT treated as an ID.
+    """
+    if _ID_NAME.search(name):
+        return True
+    if "INT" in sql_type.upper() and nonblank > 1 and distinct == nonblank:
+        try:
+            return maximum - minimum + 1 == nonblank
+        except TypeError:
+            return False
+    return False
+
+
 def quote_identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
@@ -36,7 +56,8 @@ def _short(value: Any) -> Any:
     return value
 
 
-def _kind(sql_type: str) -> str:
+def column_kind(sql_type: str) -> str:
+    """'number', 'date', 'text' or 'other' for a DuckDB type name."""
     base = sql_type.split("(")[0].strip().upper()
     if base in _NUMERIC:
         return "number"
@@ -47,12 +68,12 @@ def _kind(sql_type: str) -> str:
     return "other"
 
 
-def _column_stats(engine: QueryEngine, schema: list[tuple[str, str]]) -> tuple[int | None, dict[str, dict]]:
+def column_stats(engine: QueryEngine, schema: list[tuple[str, str]]) -> tuple[int | None, dict[str, dict]]:
     """One scan of the table for counts/min/max/avg of the first columns. Never raises."""
     detailed = schema[:MAX_DETAILED_COLUMNS]
     parts = ["COUNT(*)"]
     for name, sql_type in detailed:
-        col, kind = quote_identifier(name), _kind(sql_type)
+        col, kind = quote_identifier(name), column_kind(sql_type)
         parts += [f"COUNT({col})", f"COUNT(DISTINCT {col})"]
         if kind in ("number", "date"):
             parts += [f"MIN({col})", f"MAX({col})"]
@@ -65,7 +86,7 @@ def _column_stats(engine: QueryEngine, schema: list[tuple[str, str]]) -> tuple[i
 
     total, position, stats = row[0], 1, {}
     for name, sql_type in detailed:
-        kind = _kind(sql_type)
+        kind = column_kind(sql_type)
         info: dict[str, Any] = {"blanks": total - row[position], "distinct": row[position + 1]}
         position += 2
         if kind in ("number", "date"):
@@ -100,9 +121,9 @@ def _summary(kind: str, info: dict[str, Any], top: list[tuple[Any, int]]) -> str
     return ""
 
 
-def build_schema_context(engine: QueryEngine) -> str:
+def build_schema_context(engine: QueryEngine, issue_notes: list[str] | None = None) -> str:
     schema = engine.schema()
-    total, stats = _column_stats(engine, schema)
+    total, stats = column_stats(engine, schema)
     if total is None:
         total = engine.run("SELECT COUNT(*) FROM data").rows[0][0]
 
@@ -116,7 +137,7 @@ def build_schema_context(engine: QueryEngine) -> str:
         line = f"- {quote_identifier(_short(name))} {sql_type}"
         info = stats.get(name)
         if info:
-            kind = _kind(sql_type)
+            kind = column_kind(sql_type)
             top: list[tuple[Any, int]] = []
             if kind == "text" and 0 < info["distinct"] <= CATEGORICAL_LIMIT and top_budget > 0:
                 top_budget -= 1
@@ -128,6 +149,10 @@ def build_schema_context(engine: QueryEngine) -> str:
         lines.append(line)
     if len(schema) > MAX_DETAILED_COLUMNS:
         lines.append(f"(summaries are shown for the first {MAX_DETAILED_COLUMNS} columns only)")
+
+    if issue_notes:
+        lines.append("KNOWN DATA ISSUES (found by an automatic check; take them into account in your SQL and answer):")
+        lines += [f"- {note}" for note in issue_notes]
 
     sample = engine.run(f"SELECT * FROM data LIMIT {SAMPLE_ROW_COUNT}")
     if sample.rows:

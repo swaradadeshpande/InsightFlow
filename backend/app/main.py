@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import assistant, auth, chat, datasets
+from app.api.routes import assistant, auth, chat, datasets, insights
 from app.core.config import settings
 from app.services.jobs import shutdown_job_runner
 from app.services.question_job import mark_orphaned_jobs_failed
@@ -26,8 +26,8 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     lifespan=lifespan,
     title="InsightFlow API",
-    description="Phase 3: accounts, uploads, an AI analyst answering with SQL and charts as background jobs, and saved chat history.",
-    version="0.3.0",
+    description="Phase 4: accounts, uploads with a data health check, an AI analyst answering with SQL and charts as background jobs, verify mode, starter questions and saved chat history.",
+    version="0.4.0",
 )
 
 app.add_middleware(
@@ -42,6 +42,7 @@ api = APIRouter(prefix="/api")
 api.include_router(auth.router)
 api.include_router(assistant.router)
 api.include_router(datasets.router)
+api.include_router(insights.router)
 api.include_router(chat.router)
 
 

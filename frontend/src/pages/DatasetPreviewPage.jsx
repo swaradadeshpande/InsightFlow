@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api/client.js";
 import AskPanel from "../components/AskPanel.jsx";
 import DataTable from "../components/DataTable.jsx";
+import HealthPanel from "../components/HealthPanel.jsx";
 import ProfileSummary from "../components/ProfileSummary.jsx";
 
 function Stat({ label, value }) {
@@ -63,6 +64,8 @@ export default function DatasetPreviewPage() {
         <Stat label="Sample rows kept" value={profile.sample_rows.length} />
       </div>
 
+      <HealthPanel datasetId={id} />
+
       <AskPanel key={id} datasetId={id} />
 
       <section>
@@ -79,7 +82,7 @@ export default function DatasetPreviewPage() {
       </section>
 
       <p className="rounded-md border border-line bg-white px-4 py-3 text-sm text-muted">
-        Not built yet: a data health check, a verify mode for answers, suggested starter questions, and saving a chat as a report.
+        Not built yet: fixing data problems for you (the health check only suggests fixes) and saving a chat as a report.
       </p>
     </div>
   );
