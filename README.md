@@ -4,9 +4,6 @@
 answer together with the SQL that produced it, the result table, and a chart when it helps. Every answer can be double-checked by
 working it out a second way. A built-in benchmark measures how often it is right.
 
-> Status: **all five planned phases are built.** What is *not* built is listed honestly under
-> [What is not built](#what-is-not-built) and [Known limitations](#known-limitations). See also [DECISIONS.md](DECISIONS.md) for why it is built this way.
-
 ## What it does
 
 | Feature | Notes |
