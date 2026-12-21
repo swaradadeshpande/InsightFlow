@@ -1,36 +1,53 @@
 # InsightFlow
 
-An AI data analyst: upload a spreadsheet, see how healthy the data is, ask questions in plain English, and get the answer
-together with the SQL, the result table and (when it helps) a chart. You can double-check any answer: a second query is
-written and the two results are compared by code. Questions run in the background with live progress, and chats are saved.
+**An AI data analyst you can check.** Upload a spreadsheet, see how healthy the data is, ask questions in plain English, and get the
+answer together with the SQL that produced it, the result table, and a chart when it helps. Every answer can be double-checked by
+working it out a second way. A built-in benchmark measures how often it is right.
 
-**Current status: Phase 4 of 5.** Not built yet: the accuracy benchmark script, final tests and architecture write-up (Phase 5),
-fixing data problems for you, and saving a chat as a re-runnable report.
+> Status: **all five planned phases are built.** What is *not* built is listed honestly under
+> [What is not built](#what-is-not-built) and [Known limitations](#known-limitations). See also [DECISIONS.md](DECISIONS.md) for why it is built this way.
 
-## What works
+## What it does
 
-| Feature | Status |
+| Feature | Notes |
 |---|---|
-| Register / log in (argon2, JWT) | Working |
-| Upload `.csv` / `.xlsx`, profile, preview, delete | Working |
-| **Data health check on upload, with suggested fixes** | Working (suggestions only, nothing is changed) |
-| Ask a question: answer + SQL + result table | Working (needs your own API key) |
-| Agent retries when its SQL fails or looks wrong | Working |
-| SQL safety checks and a locked-down query engine | Working |
-| Charts: bar, line, scatter, pie | Working |
-| Background jobs with live progress (SSE), chat history, follow-ups | Working |
-| **Verify mode: answer worked out a second way and compared** | Working |
-| **Suggested starter questions (AI, with a no-AI fallback)** | Working |
-| Accuracy benchmark, final write-up | **Not built (Phase 5)** |
-| Cleaning the data for you; saving a chat as a report | **Not built** |
-| Email verification, password reset | **Not built** |
+| Accounts | Register / log in, passwords hashed with argon2, JWT sessions |
+| Upload `.csv` / `.xlsx` | Type and size checks, converted to one clean UTF-8 CSV under a random name |
+| **Data health check** | Duplicates, blanks, placeholder text (`N/A`), mixed numbers and text, unusual values, inconsistent spelling. Suggested fixes only; nothing is changed |
+| **Ask in plain English** | The AI writes SQL, it is validated and run in a locked-down database; you see answer + SQL + table |
+| Self-correction | If the SQL fails or looks wrong, the AI is told why and retries (up to 3 times) |
+| **Charts** | Bar, line, scatter, pie, built from the real result rows |
+| Live progress | Questions run as background jobs; steps stream to the page (Server-Sent Events) |
+| Chat history and follow-ups | Saved per dataset; "and for the South?" works |
+| **Verify this answer** | Answer worked out a second way, blind to the first; results compared by code |
+| Starter questions | AI suggestions, with a no-AI fallback that says it is basic |
+| **Benchmark** | 54 questions with a cross-checked answer key; measures accuracy, retry value, verify precision |
 
-## Setup on Windows (PowerShell)
+## Architecture
 
-You need: Python 3.11+, Node.js 18+, PostgreSQL running on port 5432.
+![Architecture diagram: browser, FastAPI backend with agent loop and two safety layers, PostgreSQL, DuckDB and the AI provider](docs/architecture.svg)
+
+**A question's journey**
+
+1. The browser sends `POST /api/datasets/{id}/ask`. The server saves the question and **returns immediately**; the work happens in a background job.
+2. The job opens a fresh in-memory **DuckDB** copy of your data and builds a short description of it: column names and types, a summary per column,
+   the first 5 rows, and the health check's "known issues".
+3. The **agent loop** asks the AI for one JSON action: `run_sql` or `answer`. The AI never touches the database.
+4. **Safety layer 1:** a parser-based validator allows only one read-only `SELECT` over the table `data`.
+   **Safety layer 2:** DuckDB has file and network access switched off, its settings locked, and a time and row limit.
+5. Errors, rejected SQL and suspicious results (no rows, all NULL) are fed back to the AI to retry. Everything is capped (3 retries, 8 AI calls).
+6. The AI writes a short answer and may request a chart. The backend builds the chart from the real rows.
+7. The finished question is saved; progress events reach the browser as they happen.
+
+**What the AI provider sees:** column names, types, summaries, 5 sample rows, up to 20 rows of each query result, and your last few questions
+and answers. Never the whole dataset.
+
+## Quick start (Windows PowerShell)
+
+You need Python 3.11+, Node.js 18+ and PostgreSQL on port 5432.
 
 ```powershell
-# 1. Create the database (skip if you already did this)
+# 1. Database (once)
 psql -U postgres -h localhost -p 5432 -c "CREATE DATABASE insightflow;"
 
 # 2. Backend
@@ -38,8 +55,8 @@ cd backend
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-Copy-Item .env.example .env        # then edit .env, see below
-alembic upgrade head               # Phase 4 adds columns: this step is REQUIRED when upgrading
+Copy-Item .env.example .env        # then edit .env (see below)
+alembic upgrade head               # creates / updates the tables (required after every upgrade)
 uvicorn app.main:app --reload --port 8000
 
 # 3. Frontend (second PowerShell window)
@@ -48,85 +65,111 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. API docs: http://localhost:8000/docs.
-**Run ONE backend process** (no `--workers 2`): live progress is kept in that process's memory.
+Open http://localhost:5173 (API docs: http://localhost:8000/docs). **Run one backend process only** (no `--workers 2`): live progress lives in that process's memory.
 
-### Turning on the AI assistant
+### Configuration (`backend\.env`)
 
-In `backend\.env`:
+| Variable | Needed? | Meaning |
+|---|---|---|
+| `DATABASE_URL` | yes | e.g. `postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/insightflow` (URL-encode special characters) |
+| `SECRET_KEY` | yes | 32+ characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | for AI features | `gemini` or `anthropic`, your key, and a model name from the provider's docs (names change often, so there is no default) |
+| `MAX_UPLOAD_MB` | no | default 25 |
+| `AGENT_MAX_RETRIES`, `AGENT_MAX_STEPS`, `LLM_RESULT_ROWS` | no | defaults 3, 8, 20 |
+| `QUERY_TIMEOUT_SECONDS`, `QUERY_MAX_ROWS`, `QUERY_MEMORY_LIMIT` | no | defaults 15, 500, 512MB |
+| `JOB_WORKERS`, `CHAT_MEMORY_EXCHANGES`, `CHAT_LIST_LIMIT`, `HEALTH_TIMEOUT_SECONDS`, `STARTER_QUESTION_COUNT` | no | defaults 4, 5, 20, 30, 6 |
 
-```
-LLM_PROVIDER=gemini           # or: anthropic
-LLM_API_KEY=your-key-here
-LLM_MODEL=a-model-name        # check the provider's docs for current names
-```
+Without the `LLM_` settings everything except asking, verifying and AI starter questions works. Never commit `.env`.
 
-Restart the backend afterwards. Never commit `.env` or share the key.
-Docs: https://docs.claude.com/en/docs/about-claude/models and https://ai.google.dev/gemini-api/docs/models
+## Measuring accuracy: the benchmark
 
-Optional tuning (defaults shown): `LLM_TIMEOUT_SECONDS=60`, `AGENT_MAX_RETRIES=3`, `AGENT_MAX_STEPS=8`, `LLM_RESULT_ROWS=20`,
-`QUERY_TIMEOUT_SECONDS=15`, `QUERY_MAX_ROWS=500`, `QUERY_MEMORY_LIMIT=512MB`, `JOB_WORKERS=4`, `CHAT_MEMORY_EXCHANGES=5`,
-`CHAT_LIST_LIMIT=20`, `HEALTH_TIMEOUT_SECONDS=30`, `STARTER_QUESTION_COUNT=6`.
-
-### Run the tests
+54 questions over 4 datasets: the bundled sales sample (23) and three public datasets (Titanic 13, tips 9, penguins 9).
+Question types: aggregates, filters, group-bys, top-N, ratios, dates, and 4 questions the data **cannot** answer
+(the right behaviour is to say so, not to invent a number).
 
 ```powershell
 cd backend
 .\venv\Scripts\Activate.ps1
-python -m pytest
+python -m benchmark.fetch_datasets           # once: downloads the 3 public datasets (checksum-verified)
+python -m benchmark.run --check-only         # no AI, no cost: verifies the answer key itself
+python -m benchmark.run --limit 5            # a cheap first try with your model
+python -m benchmark.run                      # all 54 questions
+python -m benchmark.run --verify             # also test Verify mode on every answer
+python -m benchmark.run --max-retries 0,3    # with and without the retry loop
 ```
 
-The tests never call a real AI service, so they are free and need no key.
+It runs the **real pipeline** (same code as the app, without HTTP or the database), shows an estimate of the AI calls and asks before spending
+your quota (`--yes` skips the question), and writes `benchmark/results/<time>_<model>_r<N>.jsonl` plus a Markdown report with accuracy by dataset and
+question type, the wrong answers with their SQL, the retry loop's value, and (with `--verify`) how well Verify mode separated right from wrong.
+Interrupted or rate-limited runs continue with `--resume <file.jsonl>`; provider errors are excluded from accuracy and listed.
 
-## How the pieces work
+**How answers are scored:** by the *result table* the pipeline produced, not the wording. Counts must match exactly; other numbers within 0.1% or as a correct rounding
+to 2+ decimals (so 29.7 is accepted for 29.699 but 30 is not). Table questions ignore row order and column names but a column may not be missing.
+**How the answer key is trusted:** each expected answer is computed twice, with pandas and with hand-written SQL, and a test fails if they disagree.
 
-### Data health check (`services/health.py`)
-Runs at upload on the same DuckDB table the AI queries. It looks for: exact duplicate rows, blank values, placeholder text
-(`N/A`, `-`, `unknown`), columns that mix numbers or dates with text, unusual numeric values, the same category written several
-ways (`North` / `north `), and columns with a single value. Each finding has a severity and a plain-English suggested fix.
-The report also lists what was checked and its limits. The duplicate, placeholder, mixed-type and spelling findings are passed to the AI as
-"known data issues", so its SQL can cope (for example `TRY_CAST`, `lower(trim(...))`). A failing health check never blocks an upload.
+**Results:** no accuracy figure is published here, because it can only be measured with *your* model and key. After your first full run, record it here:
 
-### Asking questions
+| Date | Model | Settings | Accuracy | Notes |
+|---|---|---|---|---|
+| _(run `python -m benchmark.run` and fill this in)_ | | | | |
+
+What the benchmark has already found: DuckDB's CSV loader silently turned `Yes`/`No` columns into `True`/`False`, changing the user's labels. Fixed in the query engine, with tests.
+
+## Quality
+
+- **371 automated tests, 94% line coverage** of `app/` and `benchmark/`. They never call a real AI service: a scripted fake AI drives the agent, verify and benchmark tests.
+  A perfect "oracle" assistant must score 100% on the benchmark and a saboteur 0%, which proves the harness can tell good from bad.
+- `ruff` lint is clean (`pip install -r requirements-dev.txt`, then `ruff check app tests benchmark alembic`).
+- Tests run on SQLite for speed. The migrations and the main flows (upload, health, ask with live progress, verify, starters) were also run
+  against a real PostgreSQL server during development, but that is not part of the automated suite.
+- Run: `cd backend; python -m pytest` (add `--cov=app --cov=benchmark` for coverage). 3 tests need the public datasets and skip themselves until you run `fetch_datasets` (368 pass and 3 skip before, 371 pass after).
+
+## Project layout
+
 ```
-POST /ask -> 202 at once -> background job: describe data -> AI writes SQL -> validator -> locked-down DuckDB -> answer (+ chart)
-                                  ^---- error / rejected / suspicious: tell the AI, retry ----|
-browser <-- live progress (Server-Sent Events)
+backend/
+  app/            FastAPI app: api/routes (auth, datasets, chat, insights, assistant), services, models, schemas, core
+    services/     agent.py, sql_validator.py, query_engine.py, health.py, verify.py, charts.py, starters.py,
+                  llm_client.py, jobs.py, progress.py, question_job.py, verify_job.py, file_storage.py, profiling.py, schema_context.py
+  alembic/        database migrations (0001 users+datasets, 0002 chat, 0003 health/verify/starters)
+  benchmark/      cases.py (54 questions), scoring.py, runner.py, report.py, datasets.py, data/sales.csv
+  tests/          20 test modules
+frontend/         React + Vite + Tailwind (src/pages, src/components, src/api)
+docs/             architecture.svg
+DECISIONS.md      why it is built this way
 ```
-1. The AI sees a description of your table (names, types, summaries, first 5 rows), known data issues, and the text of your last few
-   questions. It never receives the whole dataset.
-2. Layer 1, the validator: only one read-only `SELECT` over the table `data`. Layer 2, the engine: a fresh in-memory DuckDB per question
-   with file/network access off, settings locked, a time limit and a row limit.
-3. Charts: the AI only says what to draw; `services/charts.py` builds the Vega-Lite spec from the real result rows (no invented data, no URLs).
-4. Everything is saved in `chat_exchanges`, which is both the chat history and the job record.
 
-### Verify mode (`services/verify.py`)
-"Verify this answer" asks the AI to work the answer out again **without showing it the first query or its result**, using a different
-prompt. The second SQL passes the same safety checks. Then **code, not the AI**, compares the two results: row order, column order and
-column names are ignored, extra columns are allowed, and rounding is tolerated (64.17 vs 64.1688). The outcome is `match`, `differs`,
-`inconclusive` (for example the result was cut off at 500 rows) or `failed`. You see both queries and results side by side.
+## What is not built
 
-### Starter questions (`services/starters.py`)
-Generated by the AI the first time you open a dataset, then stored. If the AI isn't set up or fails, plain templates built from your column
-types are shown instead, and the page says which kind you are looking at. "New ideas" asks again.
+- Cleaning the data for you (the health check only suggests fixes) and saving a chat as a re-runnable report.
+- Email verification, password reset, per-user usage limits, rate limiting.
+- Histograms and other chart types; Excel sheets beyond the first.
+- Deployment tooling (Docker, HTTPS, hosting): this is a local development project.
 
 ## Known limitations
 
-- **Verify mode is a consistency check, not proof.** Both queries come from the same AI model. If it misunderstands your question the same
-  way twice, they will agree and both be wrong. Disagreement is a strong warning; agreement only makes an error less likely.
-  The second query is asked to be structured differently, but there is no guarantee it will be.
-- **Verify can't compare results cut off at 500 rows** (it says "inconclusive").
-- **The health check suggests fixes but never applies them.** Unusual-value detection uses a wide rule (3x the interquartile range) and is always low
-  priority, because skewed data has legitimate big values. Only the first 60 columns are checked. Duplicates are rows identical in every column.
-  Placeholder detection also flags real categories such as "Unknown" (as low priority).
-- **Starter questions from the AI are suggestions:** a few may not work perfectly. Basic ones are only templates.
-- **Charts and the new screens were checked in headless tests, not in a browser** by the developer. Spacing and colours are untested.
-- **Only bar, line, scatter and pie charts**, always from the last query's result. No histograms.
-- **Jobs live in the server process.** A restart marks in-flight questions and checks as failed. One question at a time per dataset; 4 at once server-wide.
-- **Saved chats contain query results** (up to 500 rows each, stored as JSON in PostgreSQL). "Clear chat" or deleting the dataset removes them.
-- **The AI remembers its own earlier answers**, so a wrong answer can mislead a follow-up. Use "Clear chat" to start fresh.
-- **Data leaves your machine:** the description (5 sample rows), up to 20 rows of each query result, and recent questions and answers go to the AI provider.
-- **Provider testing status:** Gemini has been used with a real key. The Anthropic client has only been tested against a fake server.
-- **The profile page and the AI use different tools** (pandas vs DuckDB) and can disagree on types, e.g. an ID like `001`.
-- No per-user usage caps or rate limiting; the locked-down engine is not a container; Excel: first sheet only; login token in `localStorage`.
-  Tests use SQLite (the main flows were also run on real PostgreSQL).
+**Accuracy**
+- **The AI can be wrong.** It can write a query that runs perfectly but answers a different question. Check the SQL; use the benchmark to know how often on your model.
+- **Verify mode is a consistency check, not proof.** Both queries come from the same model, so a shared misunderstanding passes. Disagreement is a strong warning; agreement only makes an error less likely.
+  Verify cannot fully compare results cut off at 500 rows.
+- **The benchmark is small and author-written** (54 questions, 4 datasets, one clear answer each). It is good for spotting regressions and comparing settings,
+  not a claim about real-world accuracy, which would be lower on vaguer questions. Results vary between runs.
+- Gemini has been used with a real key; the **Anthropic client has only been tested against a fake server**.
+
+**Data and privacy**
+- Sample rows, up to 20 rows of each query result, and recent questions/answers go to the AI provider. Don't upload data you aren't allowed to share with them.
+- Saved chats store up to 500 result rows per question as JSON in PostgreSQL. "Clear chat" or deleting the dataset removes them.
+- The AI sees its own earlier answers, so a wrong answer can mislead a follow-up. "Clear chat" starts fresh.
+- The health check suggests but never fixes; its unusual-value rule is deliberately wide and low priority; only the first 60 columns are checked;
+  real categories such as "Unknown" can be flagged as placeholders.
+- The profile table and the AI use different tools (pandas vs DuckDB) and can disagree on types (an ID like `001` is a number in one, text in the other).
+  Only ISO dates (`2024-03-15`) are detected in the profile. Excel: first sheet only. The whole file is read into memory (fine at the 25 MB limit).
+
+**Engineering**
+- **Jobs live in one server process.** A restart marks in-flight questions as failed; several server processes would need a shared progress broker
+  (or Celery/Redis behind the `JobRunner` interface). One question at a time per dataset; 4 at once server-wide.
+- The locked-down query engine is strong for this purpose but **is not a container**; there is no per-user rate limiting.
+- Chart rendering and the React screens were checked by compiling and by rendering chart specs headlessly through the real Vega engine,
+  **not by a person in a browser**. Expect to tweak spacing and colours.
+- The login token is kept in `localStorage` (readable by any script on the page; an httpOnly cookie would be safer).
+- Developed and tested on Linux; the Windows commands above are written for PowerShell but were not run on Windows.

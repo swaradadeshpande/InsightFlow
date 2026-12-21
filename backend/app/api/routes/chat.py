@@ -2,7 +2,7 @@
 import asyncio
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
@@ -32,11 +32,11 @@ _POLL_SECONDS = 0.25
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _aware(moment: datetime) -> datetime:
-    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)  # SQLite drops the timezone
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)  # SQLite drops the timezone
 
 
 def _get_owned_exchange(db: Session, user: User, exchange_id: int) -> ChatExchange:
@@ -62,7 +62,7 @@ def ask_dataset(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "The stored file is missing from disk.")
 
     # One question at a time per dataset: keeps costs predictable and the chat in order
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for running in db.scalars(
         select(ChatExchange).where(ChatExchange.dataset_id == dataset.id, ChatExchange.status == "running")
     ):

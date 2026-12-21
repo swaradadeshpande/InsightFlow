@@ -1,3 +1,5 @@
+import contextlib
+
 import pytest
 
 from app.services.query_engine import QueryEngine, QueryError
@@ -72,10 +74,8 @@ def test_connection_itself_refuses_file_access_and_setting_changes(csv_path, sql
 
 def test_engine_loads_a_fresh_private_copy_each_time(csv_path):
     with QueryEngine(csv_path) as engine:
-        try:
+        with contextlib.suppress(QueryError):
             engine.run("DELETE FROM data")  # not something the validator would ever allow
-        except QueryError:
-            pass
     with QueryEngine(csv_path) as engine:
         assert engine.run("SELECT count(*) FROM data").rows == [[3]]
     assert csv_path.read_text(encoding="utf-8") == CSV  # the stored file is never touched
@@ -85,3 +85,31 @@ def test_unreadable_file_gives_a_clean_error(tmp_path):
     with pytest.raises(QueryError, match="Could not load"):
         with QueryEngine(tmp_path / "missing.csv"):
             pass
+
+
+# ---- Yes/No columns keep their labels (found by the benchmark) --------------------------------
+def test_yes_no_columns_stay_text_so_the_users_labels_are_not_replaced_by_true_false(tmp_path):
+    path = tmp_path / "survey.csv"
+    path.write_text("name,smoker,member,flag\nA,Yes,TRUE,y\nB,No,FALSE,n\nC,No,TRUE,y\nD,yes,FALSE,n\n", encoding="utf-8")
+    with QueryEngine(path) as engine:
+        types = dict(engine.schema())
+        assert types["smoker"] == "VARCHAR"  # "Yes"/"No" are kept exactly as typed
+        assert types["member"] == "BOOLEAN"  # real true/false is still a boolean
+        assert types["flag"] == "VARCHAR"
+        assert engine.run('SELECT smoker, COUNT(*) FROM data GROUP BY 1 ORDER BY 1').rows == [["No", 2], ["Yes", 1], ["yes", 1]]
+        assert engine.run('SELECT COUNT(*) FROM data WHERE "member"').rows == [[2]]
+
+
+def test_unusual_column_names_survive_the_yes_no_check(tmp_path):
+    path = tmp_path / "odd.csv"
+    path.write_text("\"it's \"\"paid\"\"\",n\nYes,1\nNo,2\n", encoding="utf-8")
+    with QueryEngine(path) as engine:
+        assert dict(engine.schema())['it\'s "paid"'] == "VARCHAR"
+        assert engine.run("SELECT COUNT(*) FROM data").rows == [[2]]
+
+
+def test_files_without_boolean_columns_load_exactly_as_before(tmp_path):
+    path = tmp_path / "plain.csv"
+    path.write_text("a,b\n1,x\n2,y\n", encoding="utf-8")
+    with QueryEngine(path) as engine:
+        assert engine.schema() == [("a", "BIGINT"), ("b", "VARCHAR")]

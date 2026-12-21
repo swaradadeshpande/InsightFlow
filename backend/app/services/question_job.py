@@ -6,7 +6,7 @@ the chat history.
 """
 import logging
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -106,7 +106,7 @@ def run_question_job(exchange_id: int, llm: LLMClient) -> None:
             exchange.status = "failed"
             exchange.error = "Something went wrong while answering. Please try again."
 
-        exchange.finished_at = datetime.now(timezone.utc)
+        exchange.finished_at = datetime.now(UTC)
         db.commit()
     except Exception:
         logger.exception("Could not save the result of question job %s", exchange_id)
@@ -125,13 +125,13 @@ def mark_orphaned_jobs_failed() -> int:
         for exchange in stuck:
             exchange.status = "failed"
             exchange.error = "The server restarted while this question was being answered. Please ask again."
-            exchange.finished_at = datetime.now(timezone.utc)
+            exchange.finished_at = datetime.now(UTC)
         verifying = db.scalars(select(ChatExchange).where(ChatExchange.verification_status == "running")).all()
         for exchange in verifying:
             exchange.verification = {
                 "status": "failed", "sql": None, "columns": [], "rows": [], "truncated": False, "details": [], "attempts": 0,
                 "summary": "The server restarted while this answer was being checked. Please try again.",
-                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "finished_at": datetime.now(UTC).isoformat(),
             }
             exchange.verification_status = "failed"
         db.commit()

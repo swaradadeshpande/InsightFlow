@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import pytest
 
@@ -202,7 +202,7 @@ def test_a_question_stuck_for_minutes_does_not_block_new_ones(client, auth_heade
     db = database.SessionLocal()
     old = ChatExchange(owner_id=1, dataset_id=dataset_id, question="Ancient", columns=[], rows=[], steps=[],
                        grounded=False, truncated=False, failures=0,
-                       created_at=datetime.now(timezone.utc) - timedelta(minutes=10))
+                       created_at=datetime.now(UTC) - timedelta(minutes=10))
     db.add(old)
     db.commit()
     old_id = old.id

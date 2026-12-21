@@ -16,7 +16,7 @@ The AI never touches the database. It only proposes SQL text; our code validates
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Callable
+from collections.abc import Callable
 
 from app.services.llm_client import LLMClient
 from app.services.query_engine import QueryEngine, QueryError, QueryResult

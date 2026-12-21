@@ -18,3 +18,10 @@ frontend/dist/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Benchmark: public datasets are downloaded on demand, results are local
+backend/benchmark/data/public/*
+!backend/benchmark/data/public/.gitkeep
+backend/benchmark/results/*
+!backend/benchmark/results/.gitkeep
+backend/.coverage

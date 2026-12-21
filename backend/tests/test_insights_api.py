@@ -1,6 +1,5 @@
 import json
 
-import pytest
 
 from app.api.deps import get_llm, get_llm_or_none
 from app.core import database
@@ -12,6 +11,7 @@ from app.services.llm_client import LLMClient, LLMError
 from app.services.question_job import mark_orphaned_jobs_failed
 from tests.conftest import make_user
 from tests.test_chat_api import parse_sse, stream_events  # noqa: F401  (reused helpers)
+from datetime import UTC
 
 DIRTY = (b"id,region,amount\n1,North,100\n2,north ,120\n3,South,N/A\n4,South,90\n5,East,95\n6,West,101\n"
          b"7,North,99\n8,South,98\n9,East,97\n10,West,96\n11,West,103\n11,West,103\n")
@@ -268,12 +268,12 @@ def test_verify_requires_login_ownership_and_a_configured_ai(client, auth_header
 
 
 def test_only_one_check_at_a_time_per_answer(client, auth_headers):
-    from datetime import datetime, timezone
+    from datetime import datetime
     dataset = upload(client, auth_headers)
     done, llm = ask_and_get(client, auth_headers, dataset["id"], [run_sql("SELECT COUNT(*) FROM data"), answer("24.")])
     db = database.SessionLocal()
     row = db.get(ChatExchange, done["id"])
-    row.verification = {"status": "running", "started_at": datetime.now(timezone.utc).isoformat()}
+    row.verification = {"status": "running", "started_at": datetime.now(UTC).isoformat()}
     row.verification_status = "running"
     db.commit()
     db.close()

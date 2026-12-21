@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 640" font-family="Segoe UI, system-ui, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5A6978"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#0E6F68"/>
+    </marker>
+  </defs>
+  <rect width="1040" height="640" fill="#FFFFFF"/>
+
+  <!-- ============ Browser ============ -->
+  <rect x="20" y="20" width="240" height="560" rx="10" fill="#EEF1F4" stroke="#D6DDE4"/>
+  <text x="140" y="46" text-anchor="middle" font-weight="700" font-size="15" fill="#17212B">Browser</text>
+  <text x="140" y="63" text-anchor="middle" fill="#5A6978">React + Vite + Tailwind</text>
+  <g fill="#FFFFFF" stroke="#D6DDE4">
+    <rect x="38" y="84"  width="204" height="58" rx="6"/>
+    <rect x="38" y="156" width="204" height="58" rx="6"/>
+    <rect x="38" y="228" width="204" height="58" rx="6"/>
+    <rect x="38" y="300" width="204" height="74" rx="6"/>
+    <rect x="38" y="388" width="204" height="90" rx="6"/>
+  </g>
+  <g fill="#17212B" text-anchor="middle">
+    <text x="140" y="108">Log in · upload</text><text x="140" y="126" fill="#5A6978">CSV or Excel</text>
+    <text x="140" y="180">Data health report</text><text x="140" y="198" fill="#5A6978">problems + suggested fixes</text>
+    <text x="140" y="252">Starter questions</text><text x="140" y="270" fill="#5A6978">AI ideas, or basic templates</text>
+    <text x="140" y="326">Ask a question</text><text x="140" y="344" fill="#5A6978">live progress steps</text><text x="140" y="362" fill="#5A6978">(Server-Sent Events)</text>
+    <text x="140" y="412">Answer</text><text x="140" y="430" fill="#5A6978">text · SQL · result table</text><text x="140" y="448" fill="#5A6978">chart · "Verify this answer"</text><text x="140" y="466" fill="#5A6978">saved chat history</text>
+  </g>
+
+  <!-- ============ Backend ============ -->
+  <rect x="330" y="20" width="390" height="600" rx="10" fill="#FFFFFF" stroke="#0E6F68" stroke-width="2"/>
+  <text x="525" y="46" text-anchor="middle" font-weight="700" font-size="15" fill="#0E6F68">FastAPI backend (one process)</text>
+  <text x="525" y="63" text-anchor="middle" fill="#5A6978">Python 3.11+ · SQLAlchemy · Alembic</text>
+
+  <rect x="350" y="80" width="350" height="46" rx="6" fill="#EEF1F4" stroke="#D6DDE4"/>
+  <text x="525" y="100" text-anchor="middle" fill="#17212B">API routes · JWT login (argon2)</text>
+  <text x="525" y="117" text-anchor="middle" fill="#5A6978">auth · datasets · chat · insights · assistant</text>
+
+  <rect x="350" y="138" width="350" height="62" rx="6" fill="#EEF1F4" stroke="#D6DDE4"/>
+  <text x="525" y="158" text-anchor="middle" fill="#17212B">Upload pipeline</text>
+  <text x="525" y="176" text-anchor="middle" fill="#5A6978">check type + size → normalise to UTF-8 CSV</text>
+  <text x="525" y="192" text-anchor="middle" fill="#5A6978">→ profile → health check</text>
+
+  <rect x="350" y="212" width="168" height="54" rx="6" fill="#EEF1F4" stroke="#D6DDE4"/>
+  <text x="434" y="233" text-anchor="middle" fill="#17212B">Progress broker</text>
+  <text x="434" y="251" text-anchor="middle" fill="#5A6978">in memory → SSE</text>
+  <rect x="532" y="212" width="168" height="54" rx="6" fill="#EEF1F4" stroke="#D6DDE4"/>
+  <text x="616" y="233" text-anchor="middle" fill="#17212B">Job runner</text>
+  <text x="616" y="251" text-anchor="middle" fill="#5A6978">thread pool (4)</text>
+
+  <rect x="350" y="282" width="350" height="150" rx="8" fill="#DCEFEC" stroke="#0E6F68"/>
+  <text x="525" y="304" text-anchor="middle" font-weight="700" fill="#0A524D">Agent loop (written by hand)</text>
+  <text x="525" y="324" text-anchor="middle" fill="#17212B">1  describe the data (schema, 5 rows, known issues)</text>
+  <text x="525" y="344" text-anchor="middle" fill="#17212B">2  AI replies with run_sql or answer</text>
+  <text x="525" y="364" text-anchor="middle" fill="#17212B">3  SQL VALIDATOR: one read-only SELECT on "data"</text>
+  <text x="525" y="384" text-anchor="middle" fill="#17212B">4  run it; on error or odd result, tell the AI and retry</text>
+  <text x="525" y="404" text-anchor="middle" fill="#17212B">5  answer (+ optional chart request)</text>
+  <text x="525" y="422" text-anchor="middle" fill="#5A6978" font-size="12">safety layer 1 is step 3</text>
+
+  <rect x="350" y="446" width="168" height="62" rx="6" fill="#EEF1F4" stroke="#D6DDE4"/>
+  <text x="434" y="468" text-anchor="middle" fill="#17212B">Chart builder</text>
+  <text x="434" y="486" text-anchor="middle" fill="#5A6978">Vega-Lite from real rows</text>
+  <text x="434" y="501" text-anchor="middle" fill="#5A6978" font-size="12">(AI only picks type + columns)</text>
+  <rect x="532" y="446" width="168" height="62" rx="6" fill="#EEF1F4" stroke="#D6DDE4"/>
+  <text x="616" y="468" text-anchor="middle" fill="#17212B">Verify mode</text>
+  <text x="616" y="486" text-anchor="middle" fill="#5A6978">2nd query, blind to the 1st</text>
+  <text x="616" y="501" text-anchor="middle" fill="#5A6978" font-size="12">results compared by code</text>
+
+  <rect x="350" y="522" width="350" height="82" rx="6" fill="#EEF1F4" stroke="#D6DDE4"/>
+  <text x="525" y="544" text-anchor="middle" fill="#17212B">Also: health check · starter questions</text>
+  <text x="525" y="563" text-anchor="middle" fill="#5A6978">health findings are passed to the AI as "known data issues"</text>
+  <text x="525" y="582" text-anchor="middle" fill="#5A6978">jobs lost on restart are marked failed at next start</text>
+
+  <!-- ============ Right column ============ -->
+  <rect x="790" y="20" width="230" height="104" rx="8" fill="#EEF1F4" stroke="#D6DDE4"/>
+  <text x="905" y="44" text-anchor="middle" font-weight="700" fill="#17212B">PostgreSQL</text>
+  <text x="905" y="64" text-anchor="middle" fill="#5A6978">users</text>
+  <text x="905" y="82" text-anchor="middle" fill="#5A6978">datasets (profile, health, starters)</text>
+  <text x="905" y="100" text-anchor="middle" fill="#5A6978">chat_exchanges (history + job record)</text>
+
+  <rect x="790" y="140" width="230" height="64" rx="8" fill="#EEF1F4" stroke="#D6DDE4"/>
+  <text x="905" y="164" text-anchor="middle" font-weight="700" fill="#17212B">Upload folder</text>
+  <text x="905" y="184" text-anchor="middle" fill="#5A6978">one clean CSV per dataset</text>
+
+  <rect x="790" y="224" width="230" height="170" rx="8" fill="#DCEFEC" stroke="#0E6F68"/>
+  <text x="905" y="248" text-anchor="middle" font-weight="700" fill="#0A524D">DuckDB</text>
+  <text x="905" y="266" text-anchor="middle" fill="#17212B">fresh in-memory copy per question</text>
+  <text x="905" y="296" text-anchor="middle" fill="#17212B">SAFETY LAYER 2</text>
+  <text x="905" y="316" text-anchor="middle" fill="#17212B">file + network access off</text>
+  <text x="905" y="334" text-anchor="middle" fill="#17212B">settings locked</text>
+  <text x="905" y="352" text-anchor="middle" fill="#17212B">15 s time limit · 500 row limit</text>
+  <text x="905" y="378" text-anchor="middle" fill="#5A6978" font-size="12">the stored file is never touched</text>
+
+  <rect x="790" y="414" width="230" height="130" rx="8" fill="#FDF1DC" stroke="#8A4B00"/>
+  <text x="905" y="438" text-anchor="middle" font-weight="700" fill="#8A4B00">AI provider</text>
+  <text x="905" y="456" text-anchor="middle" fill="#17212B">Gemini or Anthropic</text>
+  <text x="905" y="480" text-anchor="middle" fill="#17212B">sees: column names, types,</text>
+  <text x="905" y="497" text-anchor="middle" fill="#17212B">summaries, 5 sample rows,</text>
+  <text x="905" y="514" text-anchor="middle" fill="#17212B">up to 20 rows per query result</text>
+  <text x="905" y="534" text-anchor="middle" fill="#5A6978" font-size="12">never the whole dataset</text>
+
+  <!-- ============ Arrows ============ -->
+  <g stroke="#5A6978" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+    <path d="M260 112 L350 103"/>
+    <path d="M700 103 L790 70"/>
+    <path d="M700 170 L790 172"/>
+    <path d="M700 357 L790 300"/>
+    <path d="M700 400 L790 470"/>
+    <path d="M616 266 L616 282"/>
+  </g>
+  <g stroke="#0E6F68" stroke-width="1.8" stroke-dasharray="6 4" fill="none" marker-end="url(#arrowTeal)">
+    <path d="M350 239 C 306 239, 292 337, 244 337"/>
+    <path d="M434 282 L434 266" marker-end="none" marker-start="url(#arrowTeal)"/>
+  </g>
+  <g fill="#5A6978" font-size="11" text-anchor="middle">
+    <text x="296" y="92">REST</text>
+    <text x="296" y="104">+ login</text>
+    <text x="296" y="116">token</text>
+  </g>
+  <g fill="#0A524D" font-size="11" text-anchor="middle">
+    <text x="296" y="216">live progress</text>
+    <text x="296" y="229">(SSE)</text>
+  </g>
+</svg>

@@ -60,8 +60,13 @@ class QueryEngine:
             self._con.execute(f"SET threads={int(self._threads)}")
             # sample_size=-1 reads the whole file to decide column types, so a text
             # value on row 50,000 can't break a column that looked numeric at the top.
+            keep_as_text = self._yes_no_columns()
+            overrides = ""
+            if keep_as_text:
+                pairs = ", ".join("'" + name.replace("'", "''") + "': 'VARCHAR'" for name in keep_as_text)
+                overrides = f", types={{{pairs}}}"
             self._con.execute(
-                "CREATE TABLE data AS SELECT * FROM read_csv(?, header=true, sample_size=-1)",
+                f"CREATE TABLE data AS SELECT * FROM read_csv(?, header=true, sample_size=-1{overrides})",
                 [str(self._csv_path)],
             )
         except duckdb.Error as exc:
@@ -76,6 +81,28 @@ class QueryEngine:
         if self._con is not None:
             self._con.close()
             self._con = None
+
+    def _yes_no_columns(self) -> list[str]:
+        """Columns that DuckDB would load as BOOLEAN only because they hold "Yes"/"No".
+
+        DuckDB's CSV detection turns a Yes/No column into True/False, which silently changes the
+        user's labels. Real true/false columns are fine, so only columns containing yes/no are kept as text.
+        """
+        path = str(self._csv_path)
+        described = self._con.execute("DESCRIBE SELECT * FROM read_csv(?, header=true, sample_size=-1)", [path]).fetchall()
+        keep: list[str] = []
+        for name, sql_type, *_ in described:
+            if sql_type != "BOOLEAN":
+                continue
+            quoted = '"' + name.replace('"', '""') + '"'
+            values = self._con.execute(
+                f"SELECT DISTINCT lower(trim({quoted})) FROM read_csv(?, header=true, all_varchar=true, sample_size=-1) "
+                f"WHERE {quoted} IS NOT NULL",
+                [path],
+            ).fetchall()
+            if {v[0] for v in values} & {"yes", "no"}:
+                keep.append(name)
+        return keep
 
     # ---- use -------------------------------------------------------------
     def schema(self) -> list[tuple[str, str]]:

@@ -13,7 +13,7 @@ lost (it is marked as failed on the next start, see main.py).
 import logging
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable
+from collections.abc import Callable
 
 from app.core.config import settings
 
@@ -25,7 +25,7 @@ class JobRunner(ABC):
     def submit(self, fn: Callable[..., None], *args) -> None:
         """Start fn(*args) in the background and return immediately."""
 
-    def shutdown(self) -> None:
+    def shutdown(self) -> None:  # noqa: B027 (optional cleanup: doing nothing is the right default)
         pass
 
 

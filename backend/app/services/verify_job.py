@@ -1,6 +1,6 @@
 """Background job for "Verify this answer"."""
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from app.core import database
 from app.core.config import settings
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 def _failed(message: str) -> dict:
     return {"status": "failed", "summary": message, "sql": None, "columns": [], "rows": [], "truncated": False,
-            "details": [], "attempts": 0, "note": TOLERANCE_NOTE, "finished_at": datetime.now(timezone.utc).isoformat()}
+            "details": [], "attempts": 0, "note": TOLERANCE_NOTE, "finished_at": datetime.now(UTC).isoformat()}
 
 
 def run_verification_job(exchange_id: int, llm: LLMClient) -> None:
@@ -52,7 +52,7 @@ def run_verification_job(exchange_id: int, llm: LLMClient) -> None:
                 "status": outcome.status, "summary": outcome.summary, "sql": outcome.sql, "columns": outcome.columns,
                 "rows": outcome.rows, "truncated": outcome.truncated, "details": outcome.details,
                 "attempts": outcome.attempts, "note": TOLERANCE_NOTE,
-                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "finished_at": datetime.now(UTC).isoformat(),
             }
         except (LLMError, QueryError) as exc:
             verification = _failed(f"The check could not be completed: {exc}")

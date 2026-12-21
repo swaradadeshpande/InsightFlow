@@ -1,5 +1,5 @@
 """Data health report and starter questions for a dataset."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -40,7 +40,7 @@ def get_health(dataset_id: int, db: Session = Depends(get_db), user: User = Depe
 
 # ---- starter questions -----------------------------------------------------------------------------
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _usable(stored: dict | None, llm: LLMClient | None) -> bool:

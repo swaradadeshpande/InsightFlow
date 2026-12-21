@@ -14,7 +14,8 @@ the model misunderstands your question in the same way twice, they will agree an
 import math
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from app.services.agent import AgentFormatError, extract_json_object, format_history, HistoryItem
 from app.services.llm_client import LLMClient
@@ -103,18 +104,19 @@ def _column_values(rows: list[list], index: int) -> list:
     return sorted((r[index] for r in rows), key=_sort_key)
 
 
-def _same_values(a: list, b: list) -> bool:
-    return len(a) == len(b) and all(values_match(x, y) for x, y in zip(a, b))
+def _same_values(a: list, b: list, matcher: Callable[[Any, Any], bool]) -> bool:
+    return len(a) == len(b) and all(matcher(x, y) for x, y in zip(a, b))
 
 
-def _map_columns(small_rows: list[list], large_rows: list[list], small_n: int, large_n: int) -> list[int] | None:
+def _map_columns(small_rows: list[list], large_rows: list[list], small_n: int, large_n: int,
+                 matcher: Callable[[Any, Any], bool]) -> list[int] | None:
     """For each column of the narrower result, find the column of the wider result holding the same values."""
     used: set[int] = set()
     mapping: list[int] = []
     large_cols = [_column_values(large_rows, j) for j in range(large_n)]
     for i in range(small_n):
         mine = _column_values(small_rows, i)
-        match = next((j for j in range(large_n) if j not in used and _same_values(mine, large_cols[j])), None)
+        match = next((j for j in range(large_n) if j not in used and _same_values(mine, large_cols[j], matcher)), None)
         if match is None:
             return None
         used.add(match)
@@ -123,7 +125,9 @@ def _map_columns(small_rows: list[list], large_rows: list[list], small_n: int, l
 
 
 def compare_results(rows_a: list[list], cols_a: list[str], rows_b: list[list], cols_b: list[str], *,
-                    truncated: bool = False) -> Comparison:
+                    truncated: bool = False, matcher: Callable[[Any, Any], bool] = values_match) -> Comparison:
+    """`matcher` decides when two cells are equal. Verify mode uses the default (tolerant of rounding);
+    the benchmark passes a stricter one."""
     if truncated:
         return Comparison("inconclusive", "One of the results was cut off (too many rows), so they can't be compared completely.")
     if not rows_a and not rows_b:
@@ -142,13 +146,13 @@ def compare_results(rows_a: list[list], cols_a: list[str], rows_b: list[list], c
     )
     mapping: list[int] | None = list(range(small_n)) if small_n == large_n else None
     if mapping is not None:  # same number of columns: first try them in the order given
-        attempt = _compare_aligned(small_rows, large_rows, mapping)
+        attempt = _compare_aligned(small_rows, large_rows, mapping, matcher)
         if not attempt:
             return _result("match", small_n, large_n)
-    mapping_by_values = _map_columns(small_rows, large_rows, small_n, large_n)
+    mapping_by_values = _map_columns(small_rows, large_rows, small_n, large_n, matcher)
     if mapping_by_values is not None:
         # the values of every column exist in the other result, now check rows pair up the same way
-        attempt = _compare_aligned(small_rows, large_rows, mapping_by_values)
+        attempt = _compare_aligned(small_rows, large_rows, mapping_by_values, matcher)
         if not attempt:
             return _result("match", small_n, large_n)
         mapping = mapping_by_values
@@ -157,7 +161,7 @@ def compare_results(rows_a: list[list], cols_a: list[str], rows_b: list[list], c
         # The columns can't be matched by their values. Compare the leading columns anyway,
         # so that the user is shown WHICH values disagree instead of a vague message.
         mapping = list(range(small_n))
-    differences = _compare_aligned(small_rows, large_rows, mapping)
+    differences = _compare_aligned(small_rows, large_rows, mapping, matcher)
     if not differences:
         return _result("match", small_n, large_n)
     # always present the pair as (first method, second method), whichever result was the narrower one
@@ -173,11 +177,12 @@ def compare_results(rows_a: list[list], cols_a: list[str], rows_b: list[list], c
     )
 
 
-def _compare_aligned(small_rows: list[list], large_rows: list[list], mapping: list[int]) -> list[tuple[tuple, tuple]]:
+def _compare_aligned(small_rows: list[list], large_rows: list[list], mapping: list[int],
+                     matcher: Callable[[Any, Any], bool]) -> list[tuple[tuple, tuple]]:
     """Pair up rows (after sorting both the same way) and return the pairs that differ."""
     small = sorted((tuple(r) for r in small_rows), key=_row_key)
     large = sorted((tuple(r[j] for j in mapping) for r in large_rows), key=_row_key)
-    return [(x, y) for x, y in zip(small, large) if not all(values_match(p, q) for p, q in zip(x, y))]
+    return [(x, y) for x, y in zip(small, large) if not all(matcher(p, q) for p, q in zip(x, y))]
 
 
 def _result(status: str, small_n: int, large_n: int) -> Comparison:
