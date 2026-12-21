@@ -136,23 +136,6 @@ docs/             architecture.svg
 DECISIONS.md      why it is built this way
 ```
 
-## What is not built
-
-- Cleaning the data for you (the health check only suggests fixes) and saving a chat as a re-runnable report.
-- Email verification, password reset, per-user usage limits, rate limiting.
-- Histograms and other chart types; Excel sheets beyond the first.
-- Deployment tooling (Docker, HTTPS, hosting): this is a local development project.
-
-## Known limitations
-
-**Accuracy**
-- **The AI can be wrong.** It can write a query that runs perfectly but answers a different question. Check the SQL; use the benchmark to know how often on your model.
-- **Verify mode is a consistency check, not proof.** Both queries come from the same model, so a shared misunderstanding passes. Disagreement is a strong warning; agreement only makes an error less likely.
-  Verify cannot fully compare results cut off at 500 rows.
-- **The benchmark is small and author-written** (54 questions, 4 datasets, one clear answer each). It is good for spotting regressions and comparing settings,
-  not a claim about real-world accuracy, which would be lower on vaguer questions. Results vary between runs.
-- Gemini has been used with a real key; the **Anthropic client has only been tested against a fake server**.
-
 **Data and privacy**
 - Sample rows, up to 20 rows of each query result, and recent questions/answers go to the AI provider. Don't upload data you aren't allowed to share with them.
 - Saved chats store up to 500 result rows per question as JSON in PostgreSQL. "Clear chat" or deleting the dataset removes them.
