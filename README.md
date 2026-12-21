@@ -201,4 +201,4 @@ Cleaning the data for you (the health check only suggests fixes); saving a chat 
 
 ## Author
 
-Built by **Swarada** · [GitHub](https://github.com/YOUR-USERNAME) · [LinkedIn](https://www.linkedin.com/in/YOUR-PROFILE)
+Built by **Swarada** · [GitHub](https://github.com/swaradadeshpande) 
